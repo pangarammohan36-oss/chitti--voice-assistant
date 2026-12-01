@@ -15,10 +15,8 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
+      - name: Checkout repository
         uses: actions/checkout@v6.0.3
-        with:
-          fetch-depth: 1
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -26,24 +24,31 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Check Android project files
+      - name: Extract CHITTI Android project
         run: |
-          pwd
-          ls -la
-          test -f gradlew
-          test -f gradle/wrapper/gradle-wrapper.properties
-          test -f settings.gradle || test -f settings.gradle.kts
-          test -d app
+          test -f CHITTI-COMPLETE-ANDROID-PROJECT.zip
+          unzip -q CHITTI-COMPLETE-ANDROID-PROJECT.zip -d chitti-project
+
+      - name: Verify Android project structure
+        run: |
+          test -f chitti-project/gradlew
+          test -f chitti-project/gradle/wrapper/gradle-wrapper.jar
+          test -f chitti-project/gradle/wrapper/gradle-wrapper.properties
+          test -f chitti-project/settings.gradle.kts
+          test -d chitti-project/app/src/main
+          echo "CHITTI project structure verified."
 
       - name: Make Gradle executable
         run: chmod +x gradlew
+        working-directory: chitti-project
 
-      - name: Build Debug APK
+      - name: Build CHITTI Debug APK
         run: ./gradlew assembleDebug
+        working-directory: chitti-project
 
-      - name: Upload APK
+      - name: Upload CHITTI APK
         uses: actions/upload-artifact@v4
         with:
           name: CHITTI-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: chitti-project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
