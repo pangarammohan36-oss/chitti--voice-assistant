@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">చిట్టి (CHITTI)</string>
+    <string name="mic_permission_rationale">మీరు మాట్లాడటానికి ట్యాప్ చేసినప్పుడు లేదా ఆప్షనల్ వేక్-వర్డ్ ఆన్ చేసినప్పుడు మాత్రమే చిట్టికి మైక్రోఫోన్ అనుమతి అవసరం. స్ట్రిక్ట్ ప్రైవసీ మోడ్ ఆఫ్‌లైన్ స్పీచ్ రికగ్నిషన్ మాత్రమే ఉపయోగిస్తుంది.</string>
+    <string name="stop_action">ఆపు (STOP)</string>
+    <string name="tap_to_speak">మాట్లాడటానికి ట్యాప్ చేయండి</string>
+    <string name="accessibility_service_label">చిట్టి స్క్రీన్ నియంత్రణ (ఐచ్ఛికం)</string>
+    <string name="accessibility_service_description">మీరు స్క్రోల్, బ్యాక్, హోమ్, లేదా స్క్రీన్ సమస్యను చూపించమని అడిగినప్పుడు మాత్రమే పనిచేస్తుంది. బ్యాంకింగ్, UPI మరియు పాస్‌వర్డ్ స్క్రీన్లు బ్లాక్ చేయబడతాయి మరియు డేటా సేవ్ చేయబడదు.</string>
+</resources>
