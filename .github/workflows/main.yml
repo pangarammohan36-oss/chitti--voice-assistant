@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v6.0.3
+        with:
+          fetch-depth: 1
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -24,12 +26,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Verify Android project
+      - name: Check Android project files
         run: |
-          echo "Checking Android project..."
-          echo "Git version:"
-          git --version
-          echo "Project files:"
+          pwd
           ls -la
           test -f gradlew
           test -f gradle/wrapper/gradle-wrapper.properties
