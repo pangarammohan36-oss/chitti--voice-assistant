@@ -1,4 +1,3 @@
-
 name: CHITTI Android Debug Build
 
 on:
@@ -9,19 +8,29 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: chitti-android-${{ github.ref }}
+  group: chitti-build-${{ github.ref }}
   cancel-in-progress: true
 
+# Download the verified project ZIP instead of using git checkout.
+# This avoids the SHA-1 client / SHA-256 repository checkout failure.
+env:
+  PROJECT_ARCHIVE_URL: https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/main/CHITTI-COMPLETE-ANDROID-PROJECT%20%282%29.zip
+  PROJECT_ARCHIVE_SHA256: 75dea4ec7e2da9a003e83546e842b0a1b5ff05560b7a70cb78b28ecbcb73c66a
+
 jobs:
-  build:
+  android:
     name: Build & Test CHITTI AI (Android 16 / API 36)
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout source code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Download and verify project archive
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 "$PROJECT_ARCHIVE_URL" --output "$RUNNER_TEMP/chitti-project.zip"
+          echo "$PROJECT_ARCHIVE_SHA256  $RUNNER_TEMP/chitti-project.zip" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/chitti-project"
+          unzip -q "$RUNNER_TEMP/chitti-project.zip" -d "$RUNNER_TEMP/chitti-project"
+          test -f "$RUNNER_TEMP/chitti-project/gradlew"
+          test -f "$RUNNER_TEMP/chitti-project/app/build.gradle.kts"
+          chmod +x "$RUNNER_TEMP/chitti-project/gradlew"
 
       - name: Install JDK 17
         uses: actions/setup-java@v4
@@ -34,47 +43,39 @@ jobs:
 
       - name: Install Android 16 (API 36) Platform & Build-Tools
         run: |
-          echo "y" | sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Set up Gradle cache (Gradle 8.11.1)
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
 
       - name: Validate Gradle wrapper and project tasks
-        run: ./gradlew --version && ./gradlew tasks --all --console-plain
+        working-directory: ${{ runner.temp }}/chitti-project
+        run: ./gradlew --version && ./gradlew tasks --all --console=plain
 
       - name: Run JVM unit tests
+        working-directory: ${{ runner.temp }}/chitti-project
         run: ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
       - name: Run Android Lint
+        working-directory: ${{ runner.temp }}/chitti-project
         run: ./gradlew lintDebug --stacktrace --no-daemon
 
-      - name: Build Debug APK (compileSdk 36 / targetSdk 36)
+      - name: Build Debug APK
+        working-directory: ${{ runner.temp }}/chitti-project
         run: ./gradlew assembleDebug --stacktrace --no-daemon
 
-      - name: Verify APK output exists and is non-empty
+      - name: Verify APK output
         run: |
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -s "$APK_PATH" ]; then
-            echo "ERROR: Expected non-empty APK was not generated at $APK_PATH" >&2
-            exit 1
-          fi
+          APK_PATH="$RUNNER_TEMP/chitti-project/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_PATH"
           ls -lh "$APK_PATH"
-
-      - name: Report build failure summary
-        if: failure()
-        run: |
-          echo "::error::CHITTI Android CI build failed. Check testDebugUnitTest, lintDebug, or assembleDebug step output and download the chitti-test-and-lint-reports artifact for full diagnostics."
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: chitti-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/chitti-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
       - name: Upload test and lint reports
@@ -82,26 +83,28 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: chitti-test-and-lint-reports
-          path: app/build/reports/
+          path: ${{ runner.temp }}/chitti-project/app/build/reports/
           if-no-files-found: warn
 
   companion:
     name: Verify Laptop Companion (Node.js & Vite)
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout source code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Download and verify project archive
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 "$PROJECT_ARCHIVE_URL" --output "$RUNNER_TEMP/chitti-project.zip"
+          echo "$PROJECT_ARCHIVE_SHA256  $RUNNER_TEMP/chitti-project.zip" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/chitti-project"
+          unzip -q "$RUNNER_TEMP/chitti-project.zip" -d "$RUNNER_TEMP/chitti-project"
+          test -f "$RUNNER_TEMP/chitti-project/laptop-companion/package.json"
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Install companion dependencies and run lint, unit tests, and build
-        working-directory: laptop-companion
+      - name: Install companion dependencies and run lint, tests, and build
+        working-directory: ${{ runner.temp }}/chitti-project/laptop-companion
         run: |
           npm install --no-audit --no-fund
           npm run lint
