@@ -939,3 +939,73 @@ patch("app/src/test/java/com/chitti/assistant/core/safety/SafetyAndScamGuardTest
             ScamGuard.explainPermission("READ_SMS")
                 .contains("cannot read the SMS inbox", ignoreCase = true)
         )''')
+
+
+# Final privacy regression hardening:
+# READ_SMS must never be requested at runtime; keep the no-inbox-access policy explicit.
+patch("app/src/main/java/com/chitti/assistant/MainActivity.kt",
+'''                val readSmsPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    syncPermissions()
+                    viewModel.resumeAfterReadSmsPermission(granted)
+                }
+
+''',
+"")
+patch("app/src/main/java/com/chitti/assistant/MainActivity.kt",
+'''                        Manifest.permission.READ_SMS -> readSmsPermissionLauncher.launch(perm)
+''',
+"")
+patch("app/src/main/java/com/chitti/assistant/MainActivity.kt",
+'''            readSmsGranted = hasPermission(Manifest.permission.READ_SMS)
+''',
+'''            readSmsGranted = false
+''')
+patch("app/src/main/AndroidManifest.xml",
+'''    <!-- Calling & SMS restored cleanly with runtime permission prompts, explicit confirmation, and bank/OTP SMS filtering -->''',
+'''    <!-- Calling and user-confirmed SMS sending only. READ_SMS is intentionally never requested. -->''')
+
+# Add explicit regression coverage for the screen-reading allowlist.
+patch("app/src/test/java/com/chitti/assistant/core/privacy/PrivacyFirewallAndUltraPrivacyTest.kt",
+'''        assertTrue(
+            firewall.evaluateAccessibilityAccess(
+                packageName = "com.google.android.youtube",
+                userCommanded = true,
+                visibleTextSamples = listOf("Trending", "Subscriptions")
+            ) is FirewallDecision.Allow
+        )''',
+'''        assertTrue(
+            firewall.evaluateAccessibilityAccess(
+                packageName = "com.google.android.youtube",
+                userCommanded = true,
+                visibleTextSamples = listOf("Trending", "Subscriptions")
+            ) is FirewallDecision.Allow
+        )
+        assertTrue(
+            firewall.evaluateAccessibilityAccess(
+                packageName = "com.instagram.android",
+                userCommanded = true,
+                visibleTextSamples = listOf("Feed", "Messages")
+            ) is FirewallDecision.Allow
+        )
+        assertTrue(
+            firewall.evaluateAccessibilityAccess(
+                packageName = "com.android.settings",
+                userCommanded = true
+            ) is FirewallDecision.Deny
+        )
+        assertTrue(
+            firewall.evaluateAccessibilityAccess(
+                packageName = "com.example.unknownapp",
+                userCommanded = true
+            ) is FirewallDecision.Deny
+        )''')
+
+# Hard fail the CI repair step if an inbox permission or runtime request is reintroduced.
+manifest_text = (root / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+activity_text = (root / "app/src/main/java/com/chitti/assistant/MainActivity.kt").read_text(encoding="utf-8")
+if "android.permission.READ_SMS" in manifest_text:
+    raise SystemExit("Privacy regression: READ_SMS must not appear in AndroidManifest.xml")
+if "readSmsPermissionLauncher" in activity_text or "Manifest.permission.READ_SMS ->" in activity_text:
+    raise SystemExit("Privacy regression: CHITTI must never request READ_SMS at runtime")
