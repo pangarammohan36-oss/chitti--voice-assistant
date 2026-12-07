@@ -22,9 +22,6 @@ jobs:
     name: Build & Test CHITTI AI (Android 16 / API 36)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout CI repair scripts
-        uses: actions/checkout@v4
-
       - name: Download and verify project archive
         run: |
           curl --fail --location --retry 3 --retry-delay 2 "$PROJECT_ARCHIVE_URL" --output "$RUNNER_TEMP/chitti-project.zip"
@@ -34,18 +31,19 @@ jobs:
           test -f "$RUNNER_TEMP/chitti-project/gradlew"
           test -f "$RUNNER_TEMP/chitti-project/app/build.gradle.kts"
           chmod +x "$RUNNER_TEMP/chitti-project/gradlew"
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/main/.github/scripts/repair_chitti.py" --output "$RUNNER_TEMP/repair_chitti.py"
 
       - name: Apply guarded CHITTI regression fixes
-        run: python3 .github/scripts/repair_chitti.py "$RUNNER_TEMP/chitti-project"
+        run: python3 "$RUNNER_TEMP/repair_chitti.py" "$RUNNER_TEMP/chitti-project"
 
       - name: Package extracted source for repair inspection
-        if: always()
+        if: success()
         run: |
           cd "$RUNNER_TEMP/chitti-project"
           zip -qr "$RUNNER_TEMP/chitti-repaired-project.zip" .
 
       - name: Upload extracted source for repair inspection
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: chitti-repaired-project
