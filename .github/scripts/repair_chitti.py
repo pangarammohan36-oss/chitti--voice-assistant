@@ -444,7 +444,7 @@ patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationLi
 ''' * 1) Strict Privacy Mode is OFF,
  * 2) User enables Notification Summaries,
  * 3) User grants Notification Access in Android Settings, AND
- * 4) Package is explicitly present in user's Notification Allowlist (allowedPackages).''',
+ * 4) Package is explicitly present in user's Notification Allowlist (`allowedPackages`).''',
 ''' * 1) User enables Notification Summaries,
  * 2) User grants Notification Access in Android Settings,
  * 3) Package is WhatsApp or Instagram (fixed safe-app allowlist), AND
