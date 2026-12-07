@@ -738,9 +738,9 @@ patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationLi
         )''')
 
 patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
-'''                            "\${it.appName}: \${it.titleSummary}"''',
-'''                            "\${it.appName}: \${it.titleSummary}" +
-                                if (it.messagePreview.isNotBlank()) " — \${it.messagePreview}" else ""''')
+'''                            "${it.appName}: ${it.titleSummary}"''',
+'''                            "${it.appName}: ${it.titleSummary}" +
+                                if (it.messagePreview.isNotBlank()) " — ${it.messagePreview}" else ""''')
 
 patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
 '''                                    Text(notif.titleSummary, style = MaterialTheme.typography.bodySmall)''',
