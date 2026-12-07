@@ -584,3 +584,92 @@ patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
     }
 
     private fun launchAiRequest(''')
+
+
+# Regression alignment and embedded-webview guard for the narrow Accessibility allowlist.
+patch("app/src/main/java/com/chitti/assistant/core/safety/SafetyManager.kt",
+'''        /** Default-deny screen-reading: only WhatsApp and Instagram are currently approved. */
+        fun isAccessibilityProtectedPackage(packageName: String?): Boolean =
+            !isLocalMessagingPackage(packageName)''',
+'''        /** Default-deny screen-reading: only reviewed native app surfaces are approved. */
+        fun isAccessibilityProtectedPackage(packageName: String?): Boolean {
+            if (packageName.isNullOrBlank()) return true
+            return packageName.trim().lowercase(Locale.ROOT) !in setOf(
+                "com.whatsapp",
+                "com.instagram.android",
+                "com.google.android.youtube"
+            )
+        }''')
+
+patch("app/src/main/java/com/chitti/assistant/accessibility/ChittiAccessibilityService.kt",
+'''        val sampledTexts = mutableListOf<String>()
+        var hasSensitiveInput = false
+        scanForProtectedSignals(root, sampledTexts) { isSensitive ->''',
+'''        // Inspect node class metadata only; never read text from embedded browser/WebView surfaces.
+        if (containsWebViewSurface(root)) {
+            return "Accessibility screen reading is blocked on embedded web content and WebViews."
+        }
+
+        val sampledTexts = mutableListOf<String>()
+        var hasSensitiveInput = false
+        scanForProtectedSignals(root, sampledTexts) { isSensitive ->''')
+
+patch("app/src/main/java/com/chitti/assistant/accessibility/ChittiAccessibilityService.kt",
+'''    private fun scanForProtectedSignals(
+        node: AccessibilityNodeInfo,
+        samples: MutableList<String>,
+        onSensitiveInputFound: (Boolean) -> Unit
+    ) {''',
+'''    private fun containsWebViewSurface(node: AccessibilityNodeInfo): Boolean {
+        val className = node.className?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        if (className.contains("webview")) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (containsWebViewSurface(child)) return true
+        }
+        return false
+    }
+
+    private fun scanForProtectedSignals(
+        node: AccessibilityNodeInfo,
+        samples: MutableList<String>,
+        onSensitiveInputFound: (Boolean) -> Unit
+    ) {''')
+
+patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotificationFilterTest.kt",
+'''        // Safe allowlisted non-sensitive notification passes with redacted body omitted
+        val safe = NotificationPrivacyFilter.sanitizeOrReject(
+            key = "k7",
+            packageName = "com.google.android.calendar",
+            appName = "Calendar",
+            rawTitle = "Team standup in 15 mins",
+            rawBody = "Room 2B",
+            postedAtMs = 1000L,
+            monitoringEnabled = true,
+            strictPrivacyMode = false,
+            allowedPackages = setOf("com.google.android.calendar")
+        )
+        assertNotNull(safe)
+        assertTrue(safe!!.titleSummary.contains("Team standup"))''',
+'''        // Only explicitly allowlisted WhatsApp/Instagram local notifications pass.
+        val safe = NotificationPrivacyFilter.sanitizeOrReject(
+            key = "k7",
+            packageName = "com.whatsapp",
+            appName = "WhatsApp",
+            rawTitle = "Ravi",
+            rawBody = "Team standup in 15 mins",
+            postedAtMs = 1000L,
+            monitoringEnabled = true,
+            strictPrivacyMode = true,
+            allowedPackages = setOf("com.whatsapp")
+        )
+        assertNotNull(safe)
+        assertTrue(safe!!.titleSummary.contains("Ravi"))''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/components/AccessibilityOnboardingDialog.kt",
+'''Privacy Guardrails: CHITTI never enables Accessibility automatically, strictly blocks banking/UPI/password apps and password inputs, and stores zero screen content.''',
+'''Privacy Guardrails: screen-reading is limited to WhatsApp, Instagram, and YouTube. All other apps, including banking/UPI apps, browsers, and embedded WebViews, are blocked before screen text is read.''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''Banking, UPI, and password screens are blocked.''',
+'''Screen-reading is limited to WhatsApp, Instagram, and YouTube. All other apps, banking/UPI apps, browsers, and embedded WebViews are blocked before screen text is read.''')
