@@ -240,7 +240,7 @@ with docs.open("a", encoding="utf-8") as out:
 print("Applied bank-privacy hardening: no inbox scan, pre-read notification package gate, and browser accessibility guard.")
 
 
-# Local messaging is owner-authorized on-device access, independent of External AI mode.
+# Local-only app notifications stay separate from External AI; user allowlist is required.
 ## Strict Privacy Mode continues to block network/AI egress, but does not disable an
 ## explicitly enabled, app-allowlisted local notification reader.
 patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
