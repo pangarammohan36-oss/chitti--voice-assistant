@@ -44,6 +44,11 @@ jobs:
 
       - name: Repair voice recognition and local wake-word flow
         run: python3 "$RUNNER_TEMP/repair_voice.py" "$RUNNER_TEMP/chitti-project"
+
+      - name: Restore Build 101 Strict Privacy guarantees
+        run: |
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/${{ github.sha }}/.github/scripts/restore_privacy_baseline.py" --output "$RUNNER_TEMP/restore_privacy_baseline.py"
+          python3 "$RUNNER_TEMP/restore_privacy_baseline.py" "$RUNNER_TEMP/chitti-project"
       - name: Configure persistent signing (fail closed)
         working-directory: ${{ runner.temp }}/chitti-project
         env:
