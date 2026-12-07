@@ -5,12 +5,12 @@ import sys
 
 root = Path(sys.argv[1])
 
-def patch(rel, old, new):
+def patch(rel, old, new, expected=1):
     path = root / rel
     source = path.read_text(encoding="utf-8")
     count = source.count(old)
-    if count != 1:
-        raise SystemExit(f"{rel}: expected exactly one match, found {count}")
+    if count != expected:
+        raise SystemExit(f"{rel}: expected {expected} match(es), found {count}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
 # Strict Privacy Mode must disable background wake-word listening.
