@@ -760,3 +760,173 @@ patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotification
 '''        assertNotNull(safe)
         assertTrue(safe!!.titleSummary.contains("Ravi"))
         assertTrue(safe!!.messagePreview.contains("Team standup"))''')
+
+
+# Cyber safety hardening: strengthen local-only scam, spam, phishing and remote-access heuristics.
+patch("app/src/main/java/com/chitti/assistant/core/safety/ScamGuard.kt",
+'''    private val suspiciousUrlShorteners = setOf(
+        "bit.ly", "tinyurl.com", "t.co", "rb.gy", "is.gd", "cutt.ly"
+    )''',
+'''    private val suspiciousUrlShorteners = setOf(
+        "bit.ly", "tinyurl.com", "t.co", "rb.gy", "is.gd", "cutt.ly",
+        "shorturl.at", "rebrand.ly", "tiny.cc", "ow.ly", "buff.ly"
+    )
+    private val remoteAccessAndDeviceControlPhrases = listOf(
+        "install anydesk", "install teamviewer", "install rustdesk",
+        "install quicksupport", "install quick support", "remote access",
+        "share your screen", "enable screen sharing", "screen share",
+        "enable accessibility", "allow accessibility service",
+        "disable play protect", "turn off play protect",
+        "disable google play protect", "allow unknown apps",
+        "install from unknown sources", "download this apk", "install this apk",
+        "send your screen recording", "give remote control"
+    )
+    private val paymentAndImpersonationPhrases = listOf(
+        "approve collect request", "approve payment request", "upi collect",
+        "request money", "receive refund enter upi pin", "refund processing fee",
+        "pay registration fee", "job offer fee", "work from home deposit",
+        "customs clearance fee", "parcel held pay", "electricity disconnection",
+        "police case", "digital arrest", "cbi officer", "rbi officer",
+        "your account will be blocked", "kyc will expire"
+    )
+    private val officialBrandDomains = mapOf(
+        "sbi" to setOf("sbi.co.in", "onlinesbi.sbi"),
+        "hdfc" to setOf("hdfcbank.com"),
+        "icici" to setOf("icicibank.com"),
+        "axis" to setOf("axisbank.com"),
+        "kotak" to setOf("kotak.com"),
+        "phonepe" to setOf("phonepe.com"),
+        "paytm" to setOf("paytm.com"),
+        "googlepay" to setOf("google.com"),
+        "gpay" to setOf("google.com")
+    )''')
+
+patch("app/src/main/java/com/chitti/assistant/core/safety/ScamGuard.kt",
+'''        val lower = text.lowercase(Locale.ROOT)
+        val findings = mutableListOf<String>()''',
+'''        // Strip invisible formatting characters sometimes used to disguise malicious text.
+        val normalizedText = text.filterNot {
+            it.code in 0x200B..0x200F || it.code in 0x202A..0x202E ||
+                it.code == 0x2060 || it.code == 0xFEFF
+        }
+        val lower = normalizedText.lowercase(Locale.ROOT)
+        val findings = mutableListOf<String>()''')
+
+patch("app/src/main/java/com/chitti/assistant/core/safety/ScamGuard.kt",
+'''        if (lower.contains("xn--")) {
+            findings += "Contains punycode domain (xn--) which can mimic trusted brands."
+        }
+        val matchedPhrases = urgentScamPhrases.filter { lower.contains(it) }''',
+'''        if (lower.contains("xn--")) {
+            findings += "Contains punycode domain (xn--) which can mimic trusted brands."
+        }
+        if (Regex("""https?://[^/\\s@]+@""").containsMatchIn(lower)) {
+            findings += "URL contains an @ sign before its destination, a common deceptive-link trick."
+        }
+        val hostPattern = Regex("""(?i)(?:https?://)?(?:www\\.)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)""")
+        val observedHosts = hostPattern.findAll(lower).map { it.groupValues[1].trimEnd('.') }.toSet()
+        for (host in observedHosts) {
+            if (suspiciousUrlShorteners.contains(host)) {
+                findings += "Link uses a URL shortener; its final destination is hidden."
+            }
+            for ((brand, officialDomains) in officialBrandDomains) {
+                if (host.contains(brand) && officialDomains.none { host == it || host.endsWith(".$it") }) {
+                    findings += "Domain mentions $brand but is not one of its listed official domains: $host."
+                }
+            }
+        }
+        val remoteAccessMatches = remoteAccessAndDeviceControlPhrases.filter { lower.contains(it) }
+        if (remoteAccessMatches.isNotEmpty()) {
+            findings += "Requests remote access, screen sharing, sideloading, or weakening phone protection. Do not follow these instructions."
+        }
+        val paymentMatches = paymentAndImpersonationPhrases.filter { lower.contains(it) }
+        if (paymentMatches.isNotEmpty()) {
+            findings += "Contains payment, refund, job-fee, parcel-fee, or authority-impersonation scam language."
+        }
+        val matchedPhrases = urgentScamPhrases.filter { lower.contains(it) }''')
+
+patch("app/src/main/java/com/chitti/assistant/core/safety/ScamGuard.kt",
+'''        if (lower.endsWith(".apk") || lower.contains(".apk?")) {
+            findings += "Link references an APK installer file outside official app stores."
+        }
+
+        val level = when {
+            findings.size >= 2 -> "High Suspicion"''',
+'''        if (lower.contains(".apk")) {
+            findings += "References an APK installer. Do not sideload it unless its publisher and signature are independently verified."
+        }
+        if (lower.contains("disable play protect") || lower.contains("turn off play protect") ||
+            lower.contains("disable google play protect")) {
+            findings += "Tells you to disable Android's built-in malware protection. Keep Google Play Protect enabled."
+        }
+
+        val level = when {
+            findings.size >= 2 || remoteAccessMatches.isNotEmpty() || paymentMatches.isNotEmpty() -> "High Suspicion"''')
+
+patch("app/src/main/java/com/chitti/assistant/core/safety/ScamGuard.kt",
+'''        android.Manifest.permission.READ_SMS,
+        "READ_SMS" ->
+            "Read SMS: Used ONLY when you explicitly ask to read messages, reading non-financial SMS transiently in RAM while dropping all bank, UPI, and OTP messages."''',
+'''        android.Manifest.permission.READ_SMS,
+        "READ_SMS" ->
+            "Read SMS: Disabled by CHITTI's privacy policy. READ_SMS is removed from the manifest; CHITTI cannot read the SMS inbox."''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                Text("User-Initiated Scam & Link Check", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)''',
+'''                Text("Local Anti-Scam, Spam & Phishing Check", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Paste only the suspicious message, phone number, or link you choose. CHITTI checks it on-device; it does not read your inbox or upload the text.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                    placeholder = { Text("Paste suspicious URL or SMS text here...") },''',
+'''                    placeholder = { Text("Paste a suspicious SMS, WhatsApp message, call text, or URL...") },''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                Button(onClick = onRunScamCheck) { Text("Inspect Locally") }''',
+'''                Button(onClick = onRunScamCheck) { Text("Scan Selected Text Locally") }
+                Text(
+                    "This is a heuristic warning tool, not a full antivirus or live website reputation service. Never share OTPs, PINs, passwords, or banking details.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )''')
+
+patch("app/src/test/java/com/chitti/assistant/core/safety/SafetyAndScamGuardTest.kt",
+'''    @Test
+    fun \`profile manager blocks guest sensitive actions and hashes pin with pbkdf2\`() {''',
+'''    @Test
+    fun scamGuardFlagsRemoteAccessPaymentImpersonationAndFakeBankDomainsLocally() {
+        val remote = ScamGuard.analyzeUserSelectedText(
+            "Your bank account will be blocked. Install AnyDesk and share your screen to complete KYC."
+        )
+        assertEquals("High Suspicion", remote.riskLevel)
+        assertTrue(remote.findings.any { it.contains("remote access", ignoreCase = true) })
+
+        val fakeBank = ScamGuard.analyzeUserSelectedText(
+            "Urgent SBI KYC: https://sbi-secure-update.example/login"
+        )
+        assertTrue(fakeBank.findings.any { it.contains("official domains", ignoreCase = true) })
+
+        val payment = ScamGuard.analyzeUserSelectedText(
+            "Approve UPI collect request to receive your refund"
+        )
+        assertEquals("High Suspicion", payment.riskLevel)
+    }
+
+    @Test
+    fun scamGuardStripsInvisibleFormattingAndWarnsAgainstDisablingPlayProtect() {
+        val report = ScamGuard.analyzeUserSelectedText(
+            "Disable Play Protect and install this APK".replace(" ", "\\u200B ")
+        )
+        assertEquals("High Suspicion", report.riskLevel)
+        assertTrue(report.findings.any { it.contains("Play Protect", ignoreCase = true) })
+        assertTrue(
+            ScamGuard.explainPermission(android.Manifest.permission.READ_SMS)
+                .contains("cannot read the SMS inbox", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun \`profile manager blocks guest sensitive actions and hashes pin with pbkdf2\`() {''')
