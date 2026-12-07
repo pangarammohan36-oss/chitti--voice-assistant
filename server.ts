@@ -23,6 +23,10 @@ interface ChatRequestBody {
   persona?: unknown;
   language?: unknown;
   strictPrivacyMode?: unknown;
+  explicitExternalAiConsent?: unknown;
+  media?: unknown;
+  image?: unknown;
+  video?: unknown;
 }
 
 const SENSITIVE_PATTERNS: RegExp[] = [
@@ -215,6 +219,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
     const strictPrivacyMode = body.strictPrivacyMode !== false;
 
+    // This text-only endpoint must never accept media payloads. Selected-media analysis
+    // requires a separate, explicit, user-confirmed flow that is not implemented yet.
+    if (body.media != null || body.image != null || body.video != null) {
+      res.status(415).json({ error: 'Selected photo/video analysis is not enabled on this endpoint. No media was accepted or forwarded.' });
+      return;
+    }
+
     // Rule 5: Strict Privacy Mode unconditionally blocks external AI even if confirmation flags are passed.
     if (strictPrivacyMode) {
       res.status(403).json({
@@ -250,6 +261,14 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
         persona: sanitizePersona(body.persona),
         model: MODEL_NAME,
         ephemeral: true,
+      });
+      return;
+    }
+
+    // Normal Online Mode alone is not consent. Require a fresh, per-request user approval.
+    if (body.explicitExternalAiConsent !== true) {
+      res.status(403).json({
+        error: 'Blocked: external AI requires your explicit approval for this individual request. No prompt was sent.',
       });
       return;
     }
