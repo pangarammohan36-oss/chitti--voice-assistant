@@ -15,7 +15,9 @@ concurrency:
 # This avoids the SHA-1 client / SHA-256 repository checkout failure.
 env:
   PROJECT_ARCHIVE_URL: https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/main/CHITTI-COMPLETE-ANDROID-PROJECT%20%282%29.zip
-  PROJECT_ARCHIVE_SHA256: 75dea4ec7e2da9a003e83546e842b0a1b5ff05560b7a70cb78b28ecbcb73c66a
+  PROJECT_ARCHIVE_SHA256: 75dea4ec7e2da9a003e83546e842b0a1b5ff05560b7a70cb78ecbcb73c66a
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
 jobs:
   android:
@@ -38,13 +40,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # Do not use android-actions/setup-android here: its default package list
+      # includes the retired SDK package "tools", which fails on current SDK repos.
       - name: Install Android 16 (API 36) Platform & Build-Tools
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -102,6 +105,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Install compatible esbuild peer version
+        working-directory: ${{ runner.temp }}/chitti-project/laptop-companion
+        run: npm pkg set 'devDependencies.esbuild=^0.28.2'
 
       - name: Install companion dependencies and run lint, tests, and build
         working-directory: ${{ runner.temp }}/chitti-project/laptop-companion
