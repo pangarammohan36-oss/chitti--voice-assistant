@@ -930,3 +930,12 @@ patch("app/src/test/java/com/chitti/assistant/core/safety/SafetyAndScamGuardTest
 
     @Test
     fun `profile manager blocks guest sensitive actions and hashes pin with pbkdf2`() {''')
+
+
+# Keep the legacy permission regression aligned with the actual no-inbox-access policy.
+patch("app/src/test/java/com/chitti/assistant/core/safety/SafetyAndScamGuardTest.kt",
+'''        assertTrue(ScamGuard.explainPermission("READ_SMS").contains("bank", ignoreCase = true))''',
+'''        assertTrue(
+            ScamGuard.explainPermission("READ_SMS")
+                .contains("cannot read the SMS inbox", ignoreCase = true)
+        )''')
