@@ -238,3 +238,97 @@ with docs.open("a", encoding="utf-8") as out:
 - GitHub Actions unit tests, lint, and APK build are required before installation.
 """)
 print("Applied bank-privacy hardening: no inbox scan, pre-read notification package gate, and browser accessibility guard.")
+
+
+// Local messaging is owner-authorized on-device access, independent of External AI mode.
+// Strict Privacy Mode continues to block network/AI egress, but does not disable an
+// explicitly enabled, app-allowlisted local notification reader.
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+'''        if (sbn == null || strictPrivacyMode || !monitoringEnabled) return''',
+'''        if (sbn == null || !monitoringEnabled) return''')
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+'''        if (strictPrivacyMode || !monitoringEnabled) {''',
+'''        if (!monitoringEnabled) {''')
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+'''            monitoringEnabled = enabled && !strictPrivacy''',
+'''            monitoringEnabled = enabled''')
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+'''            if (strictPrivacy || !enabled) {''',
+'''            if (!enabled) {''')
+patch("app/src/main/java/com/chitti/assistant/core/privacy/PrivacyFirewall.kt",
+'''        if (strictPrivacyMode) {
+            return FirewallDecision.Deny("Notification monitoring disabled in Strict Privacy Mode.", "STRICT_PRIVACY")
+        }
+        if (!monitoringEnabled) {''',
+'''        // Strict Privacy Mode blocks external network/AI routes, not explicitly enabled
+        // local-only reads from the user's app allowlist.
+        if (!monitoringEnabled) {''')
+patch("app/src/main/java/com/chitti/assistant/core/safety/SafetyManager.kt",
+'''        val SENSITIVE_PACKAGE_BLOCKLIST: Set<String> = setOf(
+''',
+'''        val SENSITIVE_PACKAGE_BLOCKLIST: Set<String> = setOf(
+            "com.google.android.apps.messaging", // Google Messages: may contain bank SMS/OTPs
+            "com.android.messaging", // AOSP Messages
+            "com.android.mms", // legacy SMS/MMS
+            "com.samsung.android.messaging", // Samsung Messages
+            "com.google.android.talk", // Google Chat is not an SMS inbox; conservative block
+''')
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''        if (enabled && _uiState.value.strictPrivacyMode) {
+            _uiState.update {
+                it.copy(errorDetail = "Strict Privacy Mode blocks Notification Summaries. Turn OFF Strict Privacy Mode to use allowlisted summaries.")
+            }
+            return
+        }
+        viewModelScope.launch { preferences.setNotificationMonitoringEnabled(enabled) }
+        val strict = _uiState.value.strictPrivacyMode
+        notificationAccessController.updateUserConfig(
+            enabled = enabled && !strict,
+            strictPrivacyMode = strict,''',
+'''        viewModelScope.launch { preferences.setNotificationMonitoringEnabled(enabled) }
+        val strict = _uiState.value.strictPrivacyMode
+        notificationAccessController.updateUserConfig(
+            enabled = enabled,
+            strictPrivacyMode = strict,''')
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''        if (!enabled || strict) {
+            notificationAccessController.clearAll()
+            privateContactTokensRam.clear()
+            _uiState.update {
+                it.copy(
+                    notificationMonitoringEnabled = false,
+                    notificationSummaries = emptyList(),
+                    privateContactTokensRam = emptySet()
+                )
+            }
+            recordTrace("Disable Notification Summaries", "NOTIFICATIONS", "NotificationListener", "Stopped & cleared notification references from active state", isSuccess = true)
+        } else {
+            _uiState.update { it.copy(notificationMonitoringEnabled = true) }''',
+'''        if (!enabled) {
+            notificationAccessController.clearAll()
+            privateContactTokensRam.clear()
+            _uiState.update {
+                it.copy(
+                    notificationMonitoringEnabled = false,
+                    notificationSummaries = emptyList(),
+                    privateContactTokensRam = emptySet()
+                )
+            }
+            recordTrace("Disable Notification Summaries", "NOTIFICATIONS", "NotificationListener", "Stopped & cleared notification references from active state", isSuccess = true)
+        } else {
+            _uiState.update { it.copy(notificationMonitoringEnabled = true) }''')
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                notificationMonitoringEnabled = if (enabled) false else it.notificationMonitoringEnabled,
+                usageStats = if (enabled) emptyList() else it.usageStats,''',
+'''                notificationMonitoringEnabled = it.notificationMonitoringEnabled,
+                usageStats = if (enabled) emptyList() else it.usageStats,''')
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                notificationSummaries = if (enabled) emptyList() else it.notificationSummaries,
+                privateContactTokensRam = if (enabled) emptySet() else it.privateContactTokensRam,''',
+'''                notificationSummaries = it.notificationSummaries,
+                privateContactTokensRam = it.privateContactTokensRam,''')
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                statusHeadline = if (enabled) {
+                    "Strict Privacy Mode ON (all external network & background monitors stopped)"''',
+'''                statusHeadline = if (enabled) {
+                    "Strict Privacy Mode ON (External AI/network blocked; opted-in local messaging stays on-device)"''')
