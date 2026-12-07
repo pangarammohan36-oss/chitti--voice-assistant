@@ -2,7 +2,7 @@ name: CHITTI Android Debug Build
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "restore-build101-strict-privacy" ]
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
