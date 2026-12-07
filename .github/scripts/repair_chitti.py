@@ -673,3 +673,90 @@ patch("app/src/main/java/com/chitti/assistant/ui/components/AccessibilityOnboard
 patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
 '''Banking, UPI, and password screens are blocked.''',
 '''Screen-reading is limited to WhatsApp, Instagram, and YouTube. All other apps, banking/UPI apps, browsers, and embedded WebViews are blocked before screen text is read.''')
+
+
+# Strict-mode local notification persistence and RAM-only message previews.
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                    notificationAccessController.clearAll()
+                    privateContactTokensRam.clear()''',
+'''                    // Keep the separate, explicitly opted-in WhatsApp/Instagram local-only notification path.
+                    privateContactTokensRam.clear()''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                    enabled = prefs.notificationMonitoringEnabled && !strict,
+                    strictPrivacyMode = strict,''',
+'''                    enabled = prefs.notificationMonitoringEnabled,
+                    strictPrivacyMode = strict,''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                        notificationMonitoringEnabled = prefs.notificationMonitoringEnabled && !strict,''',
+'''                        notificationMonitoringEnabled = prefs.notificationMonitoringEnabled,''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                        notificationSummaries = if (strict || !prefs.notificationMonitoringEnabled) emptyList() else it.notificationSummaries,''',
+'''                        notificationSummaries = if (!prefs.notificationMonitoringEnabled) emptyList() else it.notificationSummaries,''')
+
+patch("app/src/main/java/com/chitti/assistant/core/model/AssistantModels.kt",
+'''    val titleSummary: String,
+    val postedAtMs: Long
+)''',
+'''    val titleSummary: String,
+    val postedAtMs: Long,
+    /** Short, sanitized message preview held only in RAM; never persisted or sent to External AI. */
+    val messagePreview: String = ""
+)''')
+
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+'''        val safeTitle = rawTitle!!
+            .trim()
+            .replace(standaloneDigitSequence, "••••")
+            .take(60)
+
+        return NotificationSummaryUi(
+            key = key,
+            packageName = cleanPkg,
+            appName = appName,
+            titleSummary = safeTitle,
+            postedAtMs = postedAtMs
+        )''',
+'''        val safeTitle = rawTitle!!
+            .trim()
+            .replace(standaloneDigitSequence, "••••")
+            .take(60)
+        val safeMessagePreview = rawBody.orEmpty()
+            .trim()
+            .replace(standaloneDigitSequence, "••••")
+            .take(160)
+
+        return NotificationSummaryUi(
+            key = key,
+            packageName = cleanPkg,
+            appName = appName,
+            titleSummary = safeTitle,
+            postedAtMs = postedAtMs,
+            messagePreview = safeMessagePreview
+        )''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                            "\${it.appName}: \${it.titleSummary}"''',
+'''                            "\${it.appName}: \${it.titleSummary}" +
+                                if (it.messagePreview.isNotBlank()) " — \${it.messagePreview}" else ""''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                                    Text(notif.titleSummary, style = MaterialTheme.typography.bodySmall)''',
+'''                                    Text(notif.titleSummary, style = MaterialTheme.typography.bodySmall)
+                                    if (notif.messagePreview.isNotBlank()) {
+                                        Text(
+                                            notif.messagePreview,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 2,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }''')
+
+patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotificationFilterTest.kt",
+'''        assertNotNull(safe)
+        assertTrue(safe!!.titleSummary.contains("Ravi"))''',
+'''        assertNotNull(safe)
+        assertTrue(safe!!.titleSummary.contains("Ravi"))
+        assertTrue(safe.messagePreview.contains("Team standup"))''')
