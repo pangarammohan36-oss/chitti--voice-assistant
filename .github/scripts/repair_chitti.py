@@ -398,3 +398,189 @@ patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotification
         )
 
         // Disabled state blocks notifications''')
+
+
+# 2026-12-07 deep privacy audit hardening.
+patch("app/src/main/java/com/chitti/assistant/core/safety/SafetyManager.kt",
+'''        /** Browser surfaces may host web banking; block accessibility inspection, not launching. */
+        fun isAccessibilityProtectedPackage(packageName: String?): Boolean {
+            if (isProtectedPackage(packageName)) return true
+            val lower = packageName?.trim()?.lowercase(Locale.ROOT) ?: return true
+            val browserPackages = setOf(
+                "com.android.chrome", "com.chrome.beta", "com.chrome.dev",
+                "org.mozilla.firefox", "org.mozilla.firefox_beta",
+                "com.microsoft.emmx", "com.brave.browser", "com.opera.browser",
+                "com.sec.android.app.sbrowser", "com.duckduckgo.mobile.android",
+                "com.google.android.webview"
+            )
+            return lower in browserPackages || lower.contains("browser") ||
+                lower.contains("chrome") || lower.contains("firefox") || lower.contains("webview")
+        }''',
+'''        /** Only explicitly reviewed non-financial apps may expose screen nodes to Accessibility. */
+        fun isLocalMessagingPackage(packageName: String?): Boolean {
+            if (packageName.isNullOrBlank()) return false
+            return packageName.trim().lowercase(Locale.ROOT) in setOf(
+                "com.whatsapp",
+                "com.instagram.android"
+            )
+        }
+
+        /** Default-deny screen-reading: only WhatsApp and Instagram are currently approved. */
+        fun isAccessibilityProtectedPackage(packageName: String?): Boolean =
+            !isLocalMessagingPackage(packageName)''')
+
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+'''        val sourcePackage = sbn.packageName
+        if (sourcePackage.isNullOrBlank()) return null
+        if (com.chitti.assistant.core.safety.SafetyManager.isProtectedPackage(sourcePackage)) return null
+        if (!allowedPackages.contains(sourcePackage)) return null''',
+'''        val sourcePackage = sbn.packageName
+        if (sourcePackage.isNullOrBlank()) return null
+        if (!com.chitti.assistant.core.safety.SafetyManager.isLocalMessagingPackage(sourcePackage)) return null
+        if (com.chitti.assistant.core.safety.SafetyManager.isProtectedPackage(sourcePackage)) return null
+        if (!allowedPackages.contains(sourcePackage)) return null''')
+
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+''' * 1) Strict Privacy Mode is OFF,
+ * 2) User enables Notification Summaries,
+ * 3) User grants Notification Access in Android Settings, AND
+ * 4) Package is explicitly present in user's Notification Allowlist (allowedPackages).''',
+''' * 1) User enables Notification Summaries,
+ * 2) User grants Notification Access in Android Settings,
+ * 3) Package is WhatsApp or Instagram (fixed safe-app allowlist), AND
+ * 4) Package is explicitly present in the user's Notification Allowlist.
+ * Strict Privacy Mode blocks network/AI egress but permits this explicit local-only path.''')
+
+patch("app/src/main/java/com/chitti/assistant/core/privacy/PrivacyFirewall.kt",
+'''        if (packageName.isNullOrBlank()) {
+            return FirewallDecision.Deny("Notification package unidentified; failing closed.", "UNIDENTIFIED_PKG")
+        }
+        if (SafetyManager.isProtectedPackage(packageName) || SafetyManager.isUserBlocked(packageName)) {''',
+'''        if (packageName.isNullOrBlank()) {
+            return FirewallDecision.Deny("Notification package unidentified; failing closed.", "UNIDENTIFIED_PKG")
+        }
+        if (!SafetyManager.isLocalMessagingPackage(packageName)) {
+            return FirewallDecision.Deny("Only WhatsApp and Instagram local notifications are eligible.", "UNAPPROVED_NOTIFICATION_APP")
+        }
+        if (SafetyManager.isProtectedPackage(packageName) || SafetyManager.isUserBlocked(packageName)) {''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''        if (SafetyManager.isProtectedPackage(packageName)) {
+            _uiState.update {
+                it.copy(errorDetail = "Blocked: Banking, UPI, wallet, and authentication apps can never be allowlisted.")
+            }
+            return
+        }''',
+'''        if (!SafetyManager.isLocalMessagingPackage(packageName) || SafetyManager.isProtectedPackage(packageName)) {
+            _uiState.update {
+                it.copy(errorDetail = "Only WhatsApp and Instagram can be allowlisted for local notification reading. Banking, UPI, wallet, SMS, and all other apps are blocked.")
+            }
+            return
+        }''')
+
+patch("app/src/main/java/com/chitti/assistant/core/privacy/NonSensitivePreferences.kt",
+'''            notificationMonitoringEnabled = if (strict) false else (prefs[Keys.NOTIFICATION_MONITORING] ?: false),''',
+'''            // Explicitly opted-in WhatsApp/Instagram notifications remain local-only in Strict Privacy Mode.
+            notificationMonitoringEnabled = prefs[Keys.NOTIFICATION_MONITORING] ?: false,''')
+
+patch("app/src/main/java/com/chitti/assistant/core/privacy/NonSensitivePreferences.kt",
+'''                it[Keys.NOTIFICATION_MONITORING] = false
+''',
+'''                // Preserve the separate local-only WhatsApp/Instagram notification opt-in.
+''')
+
+patch("app/src/main/java/com/chitti/assistant/core/privacy/NonSensitivePreferences.kt",
+'''    suspend fun setNotificationMonitoringEnabled(enabled: Boolean) {
+        dataStore.edit {
+            val strict = it[Keys.STRICT_PRIVACY] ?: true
+            it[Keys.NOTIFICATION_MONITORING] = if (strict) false else enabled
+        }
+    }''',
+'''    suspend fun setNotificationMonitoringEnabled(enabled: Boolean) {
+        // This controls only the fixed WhatsApp/Instagram local-only notification path.
+        dataStore.edit { it[Keys.NOTIFICATION_MONITORING] = enabled }
+    }''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''        if (enabled) {
+            runCatching { appContext.stopService(Intent(appContext, WakeWordForegroundService::class.java)) }
+            healthScheduler.disableMonitoring()
+            notificationAccessController.clearAll()
+        }''',
+'''        if (enabled) {
+            runCatching { appContext.stopService(Intent(appContext, WakeWordForegroundService::class.java)) }
+            healthScheduler.disableMonitoring()
+            // Keep only the separately opted-in, fixed WhatsApp/Instagram local notification path.
+        }''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''                }
+            )
+        }
+    }
+
+    fun onOnlineModeChanged(enabled: Boolean) {''',
+'''                }
+            )
+        }
+        notificationAccessController.updateUserConfig(
+            enabled = _uiState.value.notificationMonitoringEnabled,
+            strictPrivacyMode = enabled,
+            allowedPackages = _uiState.value.notificationAllowedPackages,
+            privateContactTokensRam = _uiState.value.privateContactTokensRam
+        )
+    }
+
+    fun onOnlineModeChanged(enabled: Boolean) {''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                            "Default-deny: only explicitly allowlisted non-banking apps are read in RAM. OTPs, financial cues, hidden senders, and private contacts are always dropped.",''',
+'''                            "Strict local-only allowlist: WhatsApp and Instagram only. SMS apps, banking/UPI apps, browsers, and all other apps are blocked before notification text is read. Nothing is sent to External AI.",''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                        enabled = !uiState.strictPrivacyMode,
+                        onCheckedChange = onToggleNotificationMonitoring''',
+'''                        enabled = true,
+                        onCheckedChange = onToggleNotificationMonitoring''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                        .filter { !it.isSystemProtected && !it.isBlockedByUser }
+                        .take(12)''',
+'''                        .filter {
+                            it.packageName in setOf("com.whatsapp", "com.instagram.android") &&
+                                !it.isSystemProtected && !it.isBlockedByUser
+                        }
+                        .take(12)''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
+'''                if (uiState.notificationMonitoringEnabled && !uiState.strictPrivacyMode) {''',
+'''                if (uiState.notificationMonitoringEnabled) {''')
+
+patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+'''        launchAiRequest(prompt, mode, replyLocale, steps)
+    }
+
+    private fun launchAiRequest(''',
+'''        // Require fresh approval for every exact single-turn prompt; cancel sends nothing.
+        pendingSecondaryExecutor = null
+        pendingActionExecutor = {
+            launchAiRequest(prompt.take(2000), mode, replyLocale, steps)
+        }
+        _uiState.update {
+            it.copy(
+                pendingConfirmation = PendingConfirmation(
+                    actionId = UUID.randomUUID().toString(),
+                    kind = ConfirmationKind.EXTERNAL_PRIVACY_HANDOFF,
+                    riskTier = RiskTier.MEDIUM,
+                    title = "Send this question to External AI?",
+                    description = "Only the exact text shown below will be sent. No contacts, messages, notifications, photos, screen contents, or chat history are attached. Do NOT approve if it contains personal, banking, OTP, PIN, password, or private information.",
+                    targetDisplay = externalAiProvider.providerInfo.displayName,
+                    payloadPreview = prompt.take(2000),
+                    confirmLabel = "Approve & Send"
+                ),
+                statusHeadline = "Waiting for your approval before External AI"
+            )
+        }
+    }
+
+    private fun launchAiRequest(''')
