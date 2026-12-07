@@ -98,7 +98,7 @@ patch(
 )
 patch(
     "app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt",
-    "enabled = true,\n                        onCheckedChange = onWakeWordToggleChanged",
+    "enabled = !uiState.strictPrivacyMode,\n                        onCheckedChange = onToggleWakeWord",
     "enabled = !uiState.strictPrivacyMode,\n                        onCheckedChange = onWakeWordToggleChanged"
 )
 patch(
