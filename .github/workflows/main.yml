@@ -32,6 +32,20 @@ jobs:
           test -f "$RUNNER_TEMP/chitti-project/app/build.gradle.kts"
           chmod +x "$RUNNER_TEMP/chitti-project/gradlew"
 
+      - name: Package extracted source for repair inspection
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          zip -qr chitti-extracted-source.zip chitti-project
+
+      - name: Upload extracted source for repair inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chitti-extracted-source
+          path: ${{ runner.temp }}/chitti-extracted-source.zip
+          if-no-files-found: warn
+
       - name: Install JDK 17
         uses: actions/setup-java@v4
         with:
