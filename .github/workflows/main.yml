@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: chitti-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # Download the project ZIP directly and validate its archive structure before extraction.
 env:
