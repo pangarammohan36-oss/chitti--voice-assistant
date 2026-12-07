@@ -13,7 +13,7 @@ concurrency:
 
 # Download the project ZIP directly and validate its archive structure before extraction.
 env:
-  PROJECT_ARCHIVE_URL: https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/main/CHITTI-COMPLETE-ANDROID-PROJECT%20%282%29.zip
+  PROJECT_ARCHIVE_URL: https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/${{ github.sha }}/CHITTI-COMPLETE-ANDROID-PROJECT%20%282%29.zip
   ANDROID_HOME: /usr/local/lib/android/sdk
   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
