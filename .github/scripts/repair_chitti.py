@@ -55,4 +55,142 @@ patch(scam,
 '''        android.Manifest.permission.READ_SMS,
         "READ_SMS" ->
             "Read SMS:''')
-print("Applied six targeted fixes for the four verified regression failures.")
+# Bank privacy hardening: remove inbox access and gate notifications before extras.
+patch("app/src/main/AndroidManifest.xml",
+'''    <uses-permission android:name="android.permission.READ_SMS" />\n''',
+"")
+
+def replace_between(rel, start, end, replacement):
+    p = root / rel
+    s = p.read_text(encoding="utf-8")
+    a = s.find(start)
+    b = s.find(end, a + len(start))
+    if a < 0 or b < 0:
+        raise SystemExit(f"{rel}: could not locate replacement boundaries")
+    p.write_text(s[:a] + replacement + s[b:], encoding="utf-8")
+
+sms_reader = """package com.chitti.assistant.execution
+
+import android.content.Context
+
+/**
+ * Privacy-first SMS policy: CHITTI never queries the device SMS provider.
+ * READ_SMS is intentionally absent from the manifest.
+ */
+data class NonFinancialSmsPreview(val sender: String, val snippet: String, val timestampMs: Long)
+data class SmsReadResult(val messages: List<NonFinancialSmsPreview>, val skippedSensitiveCount: Int)
+
+class SmsInboxReader(context: Context) {
+    @Suppress("unused")
+    private val appContext = context.applicationContext
+
+    /** Always false: CHITTI deliberately has no permission to read the inbox. */
+    fun hasReadSmsPermission(): Boolean = false
+
+    /** No ContentResolver / Telephony SMS query is permitted in this app. */
+    fun readRecentNonFinancialSms(maxScan: Int = 25, maxResults: Int = 5): Result<SmsReadResult> =
+        Result.failure(SecurityException(
+            "CHITTI does not access the SMS inbox. Open Messages and explicitly share only a message you choose."
+        ))
+}
+"""
+(root / "app/src/main/java/com/chitti/assistant/execution/SmsInboxReader.kt").write_text(sms_reader, encoding="utf-8")
+
+replace_between(
+    "app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
+    "    private fun handleReadSmsIntent(commandText: String, replyLocale: String) {",
+    "    private fun handleExternalSearchHandoff(",
+'''    private fun handleReadSmsIntent(commandText: String, replyLocale: String) {
+        val msg = "For bank privacy, CHITTI never scans your Messages inbox. Open Messages and explicitly share only the message you want CHITTI to handle. SMS sending remains available with confirmation."
+        recordTrace(commandText, "READ_SMS", "User-selected message only", msg, isSuccess = true)
+        respondWith(msg, replyLocale)
+    }
+
+    private fun readAndPresentNonFinancialSms(commandText: String, replyLocale: String) {
+        val msg = "CHITTI inbox reading is disabled to protect bank SMS and OTPs. Share a specific message manually if you want CHITTI to process it."
+        recordTrace(commandText, "READ_SMS", "No inbox access", msg, isSuccess = true)
+        respondWith(msg, replyLocale)
+    }
+
+'''
+)
+
+patch("app/src/main/java/com/chitti/assistant/privacy/PermissionManager.kt",
+'''    fun hasReadSmsPermission(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+''',
+'''    fun hasReadSmsPermission(): Boolean = false // READ_SMS is deliberately absent from the manifest.
+''')
+
+patch("app/src/main/java/com/chitti/assistant/privacy/PermissionManager.kt",
+'''                key = "read_sms",
+                title = "Read SMS (Non-Financial Messages Only)",
+                statusLabel = if (readSmsGranted) "Granted" else "Optional (Grant when asking to read SMS)",
+                isGranted = readSmsGranted,
+                explanation = "Used ONLY on explicit read-SMS requests in RAM; all bank, UPI, OTP, and financial SMS are automatically skipped."''',
+'''                key = "read_sms",
+                title = "SMS Inbox Privacy (No Inbox Access)",
+                statusLabel = "Protected (CHITTI cannot scan Messages)",
+                isGranted = true,
+                explanation = "CHITTI does not request READ_SMS and never scans your inbox. SMS sending remains available after confirmation. Selected-message sharing is not enabled until its receiver is implemented and tested."''')
+
+patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
+'''    private fun toSafeSummary(sbn: StatusBarNotification): NotificationSummaryUi? {
+        val extras = sbn.notification?.extras ?: return null''',
+'''    private fun toSafeSummary(sbn: StatusBarNotification): NotificationSummaryUi? {
+        // Gate package identity and the explicit allowlist BEFORE reading notification extras.
+        val sourcePackage = sbn.packageName
+        if (sourcePackage.isNullOrBlank()) return null
+        if (com.chitti.assistant.core.safety.SafetyManager.isProtectedPackage(sourcePackage)) return null
+        if (!allowedPackages.contains(sourcePackage)) return null
+        val extras = sbn.notification?.extras ?: return null''')
+
+patch("app/src/main/java/com/chitti/assistant/core/safety/SafetyManager.kt",
+'''        fun isProtectedPackage(packageName: String?): Boolean {
+            if (packageName.isNullOrBlank()) return true
+            val lower = packageName.trim().lowercase(Locale.ROOT)
+            if (lower == "unknown") return true
+            if (SENSITIVE_PACKAGE_BLOCKLIST.contains(lower)) return true
+            return SENSITIVE_KEYWORDS_IN_PACKAGE.any { lower.contains(it) }
+        }''',
+'''        fun isProtectedPackage(packageName: String?): Boolean {
+            if (packageName.isNullOrBlank()) return true
+            val lower = packageName.trim().lowercase(Locale.ROOT)
+            if (lower == "unknown") return true
+            if (SENSITIVE_PACKAGE_BLOCKLIST.contains(lower)) return true
+            return SENSITIVE_KEYWORDS_IN_PACKAGE.any { lower.contains(it) }
+        }
+
+        /** Browser surfaces may host web banking; block accessibility inspection, not launching. */
+        fun isAccessibilityProtectedPackage(packageName: String?): Boolean {
+            if (isProtectedPackage(packageName)) return true
+            val lower = packageName?.trim()?.lowercase(Locale.ROOT) ?: return true
+            val browserPackages = setOf(
+                "com.android.chrome", "com.chrome.beta", "com.chrome.dev",
+                "org.mozilla.firefox", "org.mozilla.firefox_beta",
+                "com.microsoft.emmx", "com.brave.browser", "com.opera.browser",
+                "com.sec.android.app.sbrowser", "com.duckduckgo.mobile.android",
+                "com.google.android.webview"
+            )
+            return lower in browserPackages || lower.contains("browser") ||
+                lower.contains("chrome") || lower.contains("firefox") || lower.contains("webview")
+        }''')
+
+patch("app/src/main/java/com/chitti/assistant/core/privacy/PrivacyFirewall.kt",
+'''        if (SafetyManager.isProtectedPackage(packageName)) {''',
+'''        if (SafetyManager.isAccessibilityProtectedPackage(packageName)) {''')
+
+# Record the exact scope and the still-pending explicit-share feature.
+docs = root / "docs/PRIVACY_AND_DATA_FLOW_AUDIT.md"
+with docs.open("a", encoding="utf-8") as out:
+    out.write("""
+\n## Bank SMS and financial notification hardening (2026-12-07)
+- Removed READ_SMS from the Android manifest; CHITTI no longer has permission to scan the SMS inbox.
+- Replaced SmsInboxReader with a deny-by-design adapter that never queries ContentResolver or Telephony.Sms.
+- SMS sending remains separate and user-confirmed.
+- Notification source package and explicit allowlist are checked before notification extras/title/body are accessed.
+- Browser/WebView packages are denied for Accessibility inspection because they can host web banking; launching browsers remains available.
+- Selected-message share receiver is NOT implemented in this change and must not be described as working until separately built and tested.
+- GitHub Actions unit tests, lint, and APK build are required before installation.
+""")
+print("Applied bank-privacy hardening: no inbox scan, pre-read notification package gate, and browser accessibility guard.")
