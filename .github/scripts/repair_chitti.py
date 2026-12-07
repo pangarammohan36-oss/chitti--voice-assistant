@@ -332,3 +332,69 @@ patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
                     "Strict Privacy Mode ON (all external network & background monitors stopped)"''',
 '''                statusHeadline = if (enabled) {
                     "Strict Privacy Mode ON (External AI/network blocked; opted-in local messaging stays on-device)"''')
+
+
+// Update regression expectations: Strict Privacy blocks cloud/AI egress, not explicitly
+// allowlisted local WhatsApp/Instagram notification reading.
+patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotificationFilterTest.kt",
+'''        // Strict Privacy Mode blocks all notifications
+        assertNull(
+            NotificationPrivacyFilter.sanitizeOrReject(
+                key = "k3",
+                packageName = "com.google.android.calendar",
+                appName = "Calendar",
+                rawTitle = "Team standup",
+                rawBody = "Room 2B",
+                postedAtMs = 1000L,
+                monitoringEnabled = true,
+                strictPrivacyMode = true,
+                allowedPackages = setOf("com.google.android.calendar")
+            )
+        )''',
+'''        // Strict Privacy still permits explicitly allowlisted local-only notifications.
+        assertNotNull(
+            NotificationPrivacyFilter.sanitizeOrReject(
+                key = "k3",
+                packageName = "com.whatsapp",
+                appName = "WhatsApp",
+                rawTitle = "Ravi",
+                rawBody = "Meet at 5",
+                postedAtMs = 1000L,
+                monitoringEnabled = true,
+                strictPrivacyMode = true,
+                allowedPackages = setOf("com.whatsapp")
+            )
+        )''')
+patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotificationFilterTest.kt",
+'''        // Disabled state blocks notifications''',
+'''        // Instagram notifications are also available locally when explicitly allowlisted.
+        assertNotNull(
+            NotificationPrivacyFilter.sanitizeOrReject(
+                key = "k-instagram",
+                packageName = "com.instagram.android",
+                appName = "Instagram",
+                rawTitle = "Ravi",
+                rawBody = "Sent you a message",
+                postedAtMs = 1000L,
+                monitoringEnabled = true,
+                strictPrivacyMode = true,
+                allowedPackages = setOf("com.instagram.android")
+            )
+        )
+
+        // Default Messages/SMS apps are blocked before their notification extras are read.
+        assertNull(
+            NotificationPrivacyFilter.sanitizeOrReject(
+                key = "k-sms",
+                packageName = "com.google.android.apps.messaging",
+                appName = "Messages",
+                rawTitle = "Bank",
+                rawBody = "OTP 123456",
+                postedAtMs = 1000L,
+                monitoringEnabled = true,
+                strictPrivacyMode = true,
+                allowedPackages = setOf("com.google.android.apps.messaging")
+            )
+        )
+
+        // Disabled state blocks notifications''')
