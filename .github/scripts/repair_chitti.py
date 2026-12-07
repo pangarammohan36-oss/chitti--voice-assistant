@@ -759,4 +759,4 @@ patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotification
         assertTrue(safe!!.titleSummary.contains("Ravi"))''',
 '''        assertNotNull(safe)
         assertTrue(safe!!.titleSummary.contains("Ravi"))
-        assertTrue(safe.messagePreview.contains("Team standup"))''')
+        assertTrue(safe!!.messagePreview.contains("Team standup"))''')
