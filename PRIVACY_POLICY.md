@@ -21,6 +21,8 @@ Non-sensitive Jetpack `DataStore` (`NonSensitivePreferences.kt`) stores **only**
 - Broad storage permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`) are **NOT** requested.
 - Media/document access uses Android's official **Photo Picker (`PickVisualMedia`)** and **Storage Access Framework (`OpenDocument`)** strictly on explicit user command/tap, rejects executables (`.apk`/`.exe`), keeps a single temporary RAM reference cleared on Stop/Clear/Profile Switch/Background, and never uploads selected media or documents to External AI.
 
-## 4. Strict Privacy Mode & Optional External AI
-- **Strict Privacy Mode (`ON` by default)** unconditionally disables all outbound AI requests, external searches, background health workers, notification reading, usage stats, and wake-word foreground capture.
-- When **Normal Online Mode** is explicitly enabled by verified Owner authority, optional External AI calls are stateless (`history = []`) and scrub OTPs, PINs, passwords, banking details, and private device-data references before sending.
+## 4. Strict Privacy Mode & External AI Boundary
+- **Strict Privacy Mode (`ON` by default)** unconditionally disables all outbound AI requests.
+- Normal Online Mode is not consent: each individual text request must carry a fresh explicit user approval before any external AI call. Missing approval fails closed.
+- The chat endpoint is text-only and rejects photo/video payloads. The selected-photo/video-to-AI feature is NOT implemented; selected media remains local and is never uploaded by this endpoint.
+- Protected personal data (banking/UPI, OTPs, PINs, passwords, private messages, contacts, notifications, device screens, and unselected media) must never be included in external AI requests. Pattern filters are defense-in-depth, not proof that arbitrary text is safe; the client must enforce data-origin restrictions before sending.
