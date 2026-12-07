@@ -80,6 +80,50 @@ import android.content.Context
 data class NonFinancialSmsPreview(val sender: String, val snippet: String, val timestampMs: Long)
 data class SmsReadResult(val messages: List<NonFinancialSmsPreview>, val skippedSensitiveCount: Int)
 
+/** Pure text filter for selected-message handoffs and tests; it never reads the inbox. */
+object SmsPrivacyFilter {
+    private val blockedSenderTokens = listOf(
+        "hdfc", "sbi", "icici", "axis", "kotak", "canara", "bob", "pnb", "unionbank",
+        "yesbank", "indus", "idfc", "rbl", "federal", "paytm", "phonepe", "gpay",
+        "googlepay", "bhim", "npci", "cred", "mobikwik", "freecharge", "amazonpay",
+        "razorpay", "cashfree", "uidai", "aadhaar", "epfo", "bank", "upi", "otp",
+        "card", "loan", "fin"
+    )
+    private val sensitiveCues = listOf(
+        "otp", "one time password", "one-time password", "verification code", "auth code",
+        "debited", "credited", "avl bal", "available balance", "account balance",
+        "bank balance", "mini statement", "passbook", "ifsc", "upi", "utr", "neft",
+        "imps", "rtgs", "txn", "transaction", "cvv", "mpin", "tpin", "atm pin",
+        "debit card", "credit card", "card ending", "spent rs", "paid rs", "received rs",
+        "rs.", "inr ", "emi", "mandate", "autopay"
+    )
+
+    fun isFinancialOrSensitiveSms(sender: String?, body: String?): Boolean {
+        val cleanSender = sender?.trim().orEmpty()
+        val cleanBody = body?.trim().orEmpty()
+        if (cleanSender.isEmpty() || cleanBody.isEmpty()) return true
+        val senderLower = cleanSender.lowercase(java.util.Locale.ROOT)
+        if (blockedSenderTokens.any { senderLower.contains(it) }) return true
+        val bodyLower = cleanBody.lowercase(java.util.Locale.ROOT)
+        if (sensitiveCues.any { bodyLower.contains(it) }) return true
+        return !com.chitti.assistant.core.privacy.PrivacyFirewall()
+            .evaluateOutboundText(cleanBody, allowPersonalReferences = true).isAllowed
+    }
+
+    fun filterNonFinancialSms(rawEntries: List<NonFinancialSmsPreview>, maxCount: Int = 5): SmsReadResult {
+        val safe = mutableListOf<NonFinancialSmsPreview>()
+        var skipped = 0
+        for (entry in rawEntries) {
+            if (isFinancialOrSensitiveSms(entry.sender, entry.snippet)) skipped++
+            else if (safe.size < maxCount) safe += entry.copy(
+                sender = entry.sender.trim().take(40),
+                snippet = entry.snippet.trim().replace(Regex("\\s+"), " ").take(140)
+            )
+        }
+        return SmsReadResult(safe, skipped)
+    }
+}
+
 class SmsInboxReader(context: Context) {
     @Suppress("unused")
     private val appContext = context.applicationContext
