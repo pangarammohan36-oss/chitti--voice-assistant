@@ -241,8 +241,8 @@ print("Applied bank-privacy hardening: no inbox scan, pre-read notification pack
 
 
 # Local messaging is owner-authorized on-device access, independent of External AI mode.
-// Strict Privacy Mode continues to block network/AI egress, but does not disable an
-// explicitly enabled, app-allowlisted local notification reader.
+## Strict Privacy Mode continues to block network/AI egress, but does not disable an
+## explicitly enabled, app-allowlisted local notification reader.
 patch("app/src/main/java/com/chitti/assistant/notifications/ChittiNotificationListenerService.kt",
 '''        if (sbn == null || strictPrivacyMode || !monitoringEnabled) return''',
 '''        if (sbn == null || !monitoringEnabled) return''')
