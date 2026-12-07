@@ -53,6 +53,36 @@ test('POST /api/assistant/chat blocks requests when strictPrivacyMode is true', 
   assert.match(body.error ?? '', /Strict Privacy Mode/i);
 });
 
+test('POST /api/assistant/chat blocks Normal Online requests without per-request external AI consent', async () => {
+  const res = await fetch(`${baseUrl}/api/assistant/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'Explain photosynthesis in simple words',
+      strictPrivacyMode: false,
+    }),
+  });
+  assert.equal(res.status, 403);
+  const body = (await res.json()) as { error?: string };
+  assert.match(body.error ?? '', /explicit approval/i);
+});
+
+test('POST /api/assistant/chat rejects photo/video payloads on the text-only endpoint', async () => {
+  const res = await fetch(`${baseUrl}/api/assistant/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'Explain this selected photo',
+      strictPrivacyMode: false,
+      explicitExternalAiConsent: true,
+      image: 'base64-photo-data',
+    }),
+  });
+  assert.equal(res.status, 415);
+  const body = (await res.json()) as { error?: string };
+  assert.match(body.error ?? '', /No media was accepted/i);
+});
+
 test('POST /api/assistant/chat blocks security override and prompt injection with HTTP 422', async () => {
   const res = await fetch(`${baseUrl}/api/assistant/chat`, {
     method: 'POST',
