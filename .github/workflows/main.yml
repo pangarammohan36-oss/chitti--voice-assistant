@@ -113,18 +113,26 @@ jobs:
 
       - name: Validate Gradle wrapper and project tasks
         working-directory: ${{ runner.temp }}/chitti-project
+        env:
+          CHITTI_KEYSTORE_PATH: ${{ runner.temp }}/chitti-release-key.p12
         run: ./gradlew --version && ./gradlew tasks --all --console=plain
 
       - name: Run JVM unit tests
         working-directory: ${{ runner.temp }}/chitti-project
+        env:
+          CHITTI_KEYSTORE_PATH: ${{ runner.temp }}/chitti-release-key.p12
         run: ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
       - name: Run Android Lint
         working-directory: ${{ runner.temp }}/chitti-project
+        env:
+          CHITTI_KEYSTORE_PATH: ${{ runner.temp }}/chitti-release-key.p12
         run: ./gradlew lintDebug --stacktrace --no-daemon
 
       - name: Build persistently signed APK
         working-directory: ${{ runner.temp }}/chitti-project
+        env:
+          CHITTI_KEYSTORE_PATH: ${{ runner.temp }}/chitti-release-key.p12
         run: ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Verify APK signature and output
