@@ -31,7 +31,7 @@ jobs:
           test -f "$RUNNER_TEMP/chitti-project/gradlew"
           test -f "$RUNNER_TEMP/chitti-project/app/build.gradle.kts"
           chmod +x "$RUNNER_TEMP/chitti-project/gradlew"
-          curl --fail --location --retry 3 "https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/main/.github/scripts/repair_chitti.py" --output "$RUNNER_TEMP/repair_chitti.py"
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/${{ github.sha }}/.github/scripts/repair_chitti.py" --output "$RUNNER_TEMP/repair_chitti.py"
 
       - name: Apply guarded CHITTI regression fixes
         run: python3 "$RUNNER_TEMP/repair_chitti.py" "$RUNNER_TEMP/chitti-project"
