@@ -895,7 +895,7 @@ patch("app/src/main/java/com/chitti/assistant/ui/screens/VoiceAssistantScreen.kt
 
 patch("app/src/test/java/com/chitti/assistant/core/safety/SafetyAndScamGuardTest.kt",
 '''    @Test
-    fun \`profile manager blocks guest sensitive actions and hashes pin with pbkdf2\`() {''',
+    fun `profile manager blocks guest sensitive actions and hashes pin with pbkdf2`() {''',
 '''    @Test
     fun scamGuardFlagsRemoteAccessPaymentImpersonationAndFakeBankDomainsLocally() {
         val remote = ScamGuard.analyzeUserSelectedText(
@@ -929,4 +929,4 @@ patch("app/src/test/java/com/chitti/assistant/core/safety/SafetyAndScamGuardTest
     }
 
     @Test
-    fun \`profile manager blocks guest sensitive actions and hashes pin with pbkdf2\`() {''')
+    fun `profile manager blocks guest sensitive actions and hashes pin with pbkdf2`() {''')
