@@ -117,7 +117,7 @@ object SmsPrivacyFilter {
             if (isFinancialOrSensitiveSms(entry.sender, entry.snippet)) skipped++
             else if (safe.size < maxCount) safe += entry.copy(
                 sender = entry.sender.trim().take(40),
-                snippet = entry.snippet.trim().replace(Regex("\\s+"), " ").take(140)
+                snippet = entry.snippet.trim().replace(Regex("\\\\s+"), " ").take(140)
             )
         }
         return SmsReadResult(safe, skipped)
