@@ -334,8 +334,8 @@ patch("app/src/main/java/com/chitti/assistant/ui/AssistantViewModel.kt",
                     "Strict Privacy Mode ON (External AI/network blocked; opted-in local messaging stays on-device)"''')
 
 
-// Update regression expectations: Strict Privacy blocks cloud/AI egress, not explicitly
-// allowlisted local WhatsApp/Instagram notification reading.
+# Update regression expectations: Strict Privacy blocks cloud/AI egress, not explicitly
+# allowlisted local WhatsApp/Instagram notification reading.
 patch("app/src/test/java/com/chitti/assistant/monitoring/AppUsageAndNotificationFilterTest.kt",
 '''        // Strict Privacy Mode blocks all notifications
         assertNull(
