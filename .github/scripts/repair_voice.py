@@ -396,3 +396,20 @@ for label, ok in checks.items():
 if not all(checks.values()):
     raise SystemExit("CHITTI runtime repair verification failed; refusing to build.")
 print("All CHITTI runtime repair checks passed.")
+
+
+# Thread the overlay callback through the settings sub-composable (the settings tab is separate).
+_rep(S, """    onToggleWakeWord: (Boolean) -> Unit,
+    onSelectVoicePersona: (VoicePersona) -> Unit,
+""", """    onToggleWakeWord: (Boolean) -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+    onSelectVoicePersona: (VoicePersona) -> Unit,
+""")
+_rep(S, """                    onToggleWakeWord = onToggleWakeWord,
+                    onSelectVoicePersona = onSelectVoicePersona,
+""", """                    onToggleWakeWord = onToggleWakeWord,
+                    onRequestOverlayPermission = onRequestOverlayPermission,
+                    onSelectVoicePersona = onSelectVoicePersona,
+""")
+if "onRequestOverlayPermission = onRequestOverlayPermission" not in (R / S).read_text():
+    raise SystemExit("Overlay callback was not wired into the Settings tab")
