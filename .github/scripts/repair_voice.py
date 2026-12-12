@@ -57,7 +57,7 @@ _rep(V, """    fun onWakeWordToggleChanged(
         }
         _uiState.update { it.copy(wakeWordEnabled = false, errorDetail = message, statusHeadline = message) }
         viewModelScope.launch { preferences.setWakeWordEnabled(false) }
-        runCatching { appContext.stopService(Intent(appContext, WakeWordForegroundService::class.java)) }
+        appContext.stopService(Intent(appContext, WakeWordForegroundService::class.java))
     }
 
     private fun ensureWakeWordServiceStarted(localeTag: String) {
