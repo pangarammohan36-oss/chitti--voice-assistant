@@ -49,6 +49,10 @@ jobs:
         run: |
           curl --fail --location --retry 3 "https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/${{ github.sha }}/.github/scripts/apply_privacy_patch.py" --output "$RUNNER_TEMP/apply_privacy_patch.py"
           python3 "$RUNNER_TEMP/apply_privacy_patch.py" "$RUNNER_TEMP/chitti-project"
+      - name: Enable explicitly opted-in safe cloud requests under Strict Privacy
+        run: |
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/pangarammohan36-oss/chitti--voice-assistant/${{ github.sha }}/.github/scripts/enable_safe_cloud.py" --output "$RUNNER_TEMP/enable_safe_cloud.py"
+          python3 "$RUNNER_TEMP/enable_safe_cloud.py" "$RUNNER_TEMP/chitti-project"
       - name: Configure persistent signing (fail closed)
         working-directory: ${{ runner.temp }}/chitti-project
         env:
