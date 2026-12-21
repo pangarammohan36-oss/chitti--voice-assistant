@@ -129,6 +129,10 @@ rep(
         if (ttsManagerCreated) ttsManager.shutdown()
 '''
 )
+rep(
+    'putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (awaitingCommand) activeLocaleTag else "en-IN")',
+    'putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (awaitingCommand || conversationActive) activeLocaleTag else "en-IN")'
+)
 p.write_text(s, encoding="utf-8")
 print("Background wake-word acknowledgement, bounded follow-up listening, and spoken background handoff patched.")
 print("Phone actions still require the CHITTI UI where Android requires an Activity or confirmation.")
